@@ -1,0 +1,64 @@
+name: Python CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.13"]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install LilyPond 2.26
+        run: |
+          curl -fsSL -o /tmp/lilypond.tar.gz \
+            'https://gitlab.com/lilypond/lilypond/-/releases/v2.26.0/downloads/lilypond-2.26.0-linux-x86_64.tar.gz'
+          mkdir -p "$HOME/lilypond"
+          tar -xzf /tmp/lilypond.tar.gz -C "$HOME/lilypond" --strip-components=1
+          echo "$HOME/lilypond/bin" >> "$GITHUB_PATH"
+
+      - name: Verify LilyPond
+        run: lilypond --version
+
+      - name: Install Komponist with dev and server extras
+        run: python -m pip install --upgrade pip && python -m pip install -e '.[dev,server]'
+
+      - name: Download public-domain Mutopia corpus (CC0)
+        run: |
+          mkdir -p .public-corpus
+          curl -fsSL -o .public-corpus/greensleaves.ly \
+            'https://raw.githubusercontent.com/MutopiaProject/MutopiaProject/master/ftp/Traditional/Greensleaves/Greensleaves.ly'
+          echo '1606426da32b766273d906287a6fb0b6a0b782e78abd82f6c3c8358bf0fe2002  .public-corpus/greensleaves.ly' | sha256sum -c -
+
+      - name: Lint
+        run: ruff check src tests
+
+      - name: Type-check core
+        run: mypy
+
+      - name: Test
+        env:
+          KOMPONIST_PUBLIC_CORPUS: .public-corpus/greensleaves.ly
+        run: pytest -m "not slow"

@@ -1,0 +1,48 @@
+[Unit]
+Description=Komponist self-hosted LilyPond render server
+Documentation=file:///opt/komponist/app/docs/SERVER.md
+After=network.target
+
+[Service]
+Type=simple
+User=komponist
+Group=komponist
+WorkingDirectory=/var/lib/komponist
+Environment=HOME=/var/lib/komponist
+Environment=PATH=/opt/lilypond/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=KOMPONIST_SERVER_DATA=/var/lib/komponist
+EnvironmentFile=/etc/komponist/server.env
+ExecStart=/opt/komponist/venv/bin/komponist serve --host 127.0.0.1 --port 8765
+Restart=on-failure
+RestartSec=2
+
+# Runtime directory and sandbox. LilyPond never receives the server token.
+StateDirectory=komponist
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+# The service only talks to the reverse proxy on loopback. Uploaded LilyPond
+# files can contain Scheme; this blocks outbound network access as one more
+# layer behind the token and file limits.
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+MemoryMax=2G
+TasksMax=128

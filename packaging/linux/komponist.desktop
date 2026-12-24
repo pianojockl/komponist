@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Komponist
+GenericName=LilyPond structural workbench
+Comment=Edit, compare and export large LilyPond theatre scores
+Exec=komponist-gui %f
+Icon=komponist
+Terminal=false
+Categories=AudioVideo;Audio;Music;Publishing;
+MimeType=text/x-lilypond;
+StartupNotify=true

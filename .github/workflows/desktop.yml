@@ -1,0 +1,68 @@
+name: Linux desktop CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install LilyPond 2.26
+        run: |
+          curl -fsSL -o /tmp/lilypond.tar.gz \
+            'https://gitlab.com/lilypond/lilypond/-/releases/v2.26.0/downloads/lilypond-2.26.0-linux-x86_64.tar.gz'
+          mkdir -p "$HOME/lilypond"
+          tar -xzf /tmp/lilypond.tar.gz -C "$HOME/lilypond" --strip-components=1
+          echo "$HOME/lilypond/bin" >> "$GITHUB_PATH"
+
+      - name: Install Qt runtime and build tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libegl1 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+            libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libdbus-1-3 \
+            libgl1 libfontconfig1 libfreetype6
+          python -m pip install --upgrade pip build
+          python -m pip install -e '.[dev,qt]'
+
+      - name: Build wheel
+        run: python -m build --wheel --outdir dist
+
+      - name: Headless desktop smoke
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -m komponist.qt.smoke \
+            --score tests/fixtures/synthetic/assign.ly \
+            --insert-score tests/fixtures/synthetic/assign.ly \
+            --include-score tests/fixtures/synthetic/include_voice_main.ly \
+            --polymetric-score tests/fixtures/synthetic/polymetric.ly
+
+      - name: Upload wheel
+        uses: actions/upload-artifact@v7
+        with:
+          name: komponist-wheel
+          path: dist/*.whl
+          if-no-files-found: error
+          retention-days: 30

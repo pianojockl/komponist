@@ -1,0 +1,58 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# LilyPond
+*.pdf
+*.midi
+*.mid
+*.svg
+*.png
+
+# Private example fixtures and screenshots (never commit)
+tests/fixtures/private/
+fixtures/private/
+src/komponist/qt/screenshots/
+
+# Komponist sidecar and build output
+.komponist/cache/
+.komponist/backups/
+build/
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Private blockview fixture profile
+prototypes/blockview/fixture_profile.py
+
+# Generated HTML mockup (private fixture data)
+prototypes/blockview/mockup.html
+
+# Local-only HTML mockup with private fixture data
+prototypes/blockview/
+
+# Local private example launcher
+*.local.sh
+
+# Android build output and local SDK configuration
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/*.iml
+android/dist/
+.kotlin/
+
+.public-corpus/

@@ -1,0 +1,96 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install SDK packages
+        run: sdkmanager --install "platforms;android-37.2" "build-tools;36.0.0" "platform-tools"
+
+      # Keeps the debug signing key stable between runs so `adb install -r`
+      # can update an existing installation.
+      - name: Cache debug keystore
+        uses: actions/cache@v6
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-v1
+
+      - name: Build, test and lint
+        run: ./gradlew assembleRelease testDebugUnitTest lintDebug --stacktrace
+
+      # Versioned file names so downloaded APKs can never be mixed up.
+      - name: Collect APK and mapping
+        run: |
+          version=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts)
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/komponist-${version}.apk"
+          cp app/build/outputs/apk/release/app-release.apk dist/komponist.apk
+          gzip -c app/build/outputs/mapping/release/mapping.txt > dist/mapping.txt.gz
+          echo "APK: komponist-${version}.apk"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: komponist-apk
+          path: android/dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish rolling minified build
+        if: github.ref == 'refs/heads/main'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' android/app/build.gradle.kts)
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest android/dist/komponist.apk "android/dist/komponist-${version}.apk" android/dist/mapping.txt.gz \
+            --title "Continuous build" \
+            --notes "Automatischer minifizierter Release-Build von main (${GITHUB_SHA}, Version ${version}). Nur zum Testen; Mapping liegt bei." \
+            --prerelease
+
+      - name: Publish tagged release
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' android/app/build.gradle.kts)
+          gh release create "$GITHUB_REF_NAME" \
+            "android/dist/komponist-${version}.apk" android/dist/mapping.txt.gz \
+            --title "Komponist $GITHUB_REF_NAME" \
+            --generate-notes
